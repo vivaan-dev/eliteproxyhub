@@ -1,0 +1,21 @@
+name = "eliteproxyhub"
+main = "src/worker.js"
+compatibility_date = "2026-05-01"
+account_id = "7c3e7e8fba4feea747ed51b39b3898f5"
+workers_dev = true
+
+[triggers]
+crons = ["*/15 * * * *"]
+
+[vars]
+BRAND_NAME = "EliteProxyHub"
+REFRESH_MINUTES = "15"
+MAX_PUBLIC_LIMIT = "60"
+ENABLE_WORKER_REFRESH = "false"
+# Optional fallback only if ENABLE_WORKER_REFRESH is true:
+# npx wrangler secret put PROXYHUB_ANON_KEY
+
+# Filled after `wrangler kv namespace create ELITE_PROXY_KV`.
+[[kv_namespaces]]
+binding = "ELITE_PROXY_KV"
+id = "a4756800a8bb4bac9de9992ad78d76f9"

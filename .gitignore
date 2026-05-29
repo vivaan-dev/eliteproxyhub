@@ -1,0 +1,11 @@
+node_modules/
+.wrangler/
+.dev.vars
+.env
+.env.*
+eliteproxyhub_admin_token.txt
+*.log
+*.tmp
+*.png
+*.jpg
+*.jpeg
