@@ -3,63 +3,114 @@ import tls from "node:tls";
 
 const WORKER_URL = (process.env.WORKER_URL || "https://eliteproxyhub.skybotsdeveloper.workers.dev").replace(/\/+$/, "");
 const ADMIN_TOKEN = process.env.ADMIN_TOKEN || process.env.ELITEPROXYHUB_ADMIN_TOKEN;
-const MAX_TESTS = numberEnv("MAX_TESTS", 1200);
-const VALIDATE_CONCURRENCY = numberEnv("VALIDATE_CONCURRENCY", 45);
-const MAX_STORE_PROXIES = numberEnv("MAX_STORE_PROXIES", 45000);
-const SOURCE_CONCURRENCY = numberEnv("SOURCE_CONCURRENCY", 8);
-const SOURCE_LINE_LIMIT = numberEnv("SOURCE_LINE_LIMIT", 6000);
-const SOURCE_FEED_COUNT = numberEnv("SOURCE_FEED_COUNT", 83);
+const MAX_TESTS = numberEnv("MAX_TESTS", 2500);
+const VALIDATE_CONCURRENCY = numberEnv("VALIDATE_CONCURRENCY", 75);
+const MAX_STORE_PROXIES = numberEnv("MAX_STORE_PROXIES", 75000);
+const MAX_PAYLOAD_BYTES = numberEnv("MAX_PAYLOAD_BYTES", 23000000);
+const SOURCE_CONCURRENCY = numberEnv("SOURCE_CONCURRENCY", 12);
+const SOURCE_LINE_LIMIT = numberEnv("SOURCE_LINE_LIMIT", 12000);
+const SOURCE_FEED_COUNT = numberEnv("SOURCE_FEED_COUNT", 0);
 const TIMEOUT_MS = numberEnv("TIMEOUT_MS", 4500);
 const VERIFIED_TTL_MS = 1000 * 60 * 60 * 24 * 7;
 const STALE_TTL_MS = 1000 * 60 * 60 * 24 * 14;
 
 const VALIDATION_ENDPOINTS = [
   { name: "example", host: "example.com", port: 80, path: "/", ok: [200] },
+  { name: "gstatic", host: "www.gstatic.com", port: 80, path: "/generate_204", ok: [204] },
   { name: "cloudflare", host: "www.cloudflare.com", port: 80, path: "/cdn-cgi/trace", ok: [200, 301, 302] }
 ];
 
 const SOURCES = [
-  ["HTTP", "TheSpeedX/PROXY-List", "https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/http.txt", 5000],
-  ["SOCKS4", "TheSpeedX/PROXY-List", "https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/socks4.txt", 5000],
-  ["SOCKS5", "TheSpeedX/PROXY-List", "https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/socks5.txt", 5000],
-  ["HTTP", "TheSpeedX/SOCKS-List", "https://raw.githubusercontent.com/TheSpeedX/SOCKS-List/master/http.txt", 5000],
-  ["SOCKS4", "TheSpeedX/SOCKS-List", "https://raw.githubusercontent.com/TheSpeedX/SOCKS-List/master/socks4.txt", 5000],
-  ["SOCKS5", "TheSpeedX/SOCKS-List", "https://raw.githubusercontent.com/TheSpeedX/SOCKS-List/master/socks5.txt", 5000],
-  ["HTTP", "monosans/proxy-list", "https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/http.txt", 5000],
-  ["SOCKS4", "monosans/proxy-list", "https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/socks4.txt", 5000],
-  ["SOCKS5", "monosans/proxy-list", "https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/socks5.txt", 5000],
-  ["HTTP", "proxifly/free-proxy-list", "https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocols/http/data.txt", 5000],
-  ["HTTPS", "proxifly/free-proxy-list", "https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocols/https/data.txt", 3000],
-  ["SOCKS4", "proxifly/free-proxy-list", "https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocols/socks4/data.txt", 5000],
-  ["SOCKS5", "proxifly/free-proxy-list", "https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocols/socks5/data.txt", 5000],
-  ["AUTO", "iplocate/free-proxy-list", "https://raw.githubusercontent.com/iplocate/free-proxy-list/main/all-proxies.txt", 8000],
-  ["HTTP", "iplocate/free-proxy-list", "https://raw.githubusercontent.com/iplocate/free-proxy-list/main/protocols/http.txt", 5000],
-  ["HTTPS", "iplocate/free-proxy-list", "https://raw.githubusercontent.com/iplocate/free-proxy-list/main/protocols/https.txt", 2500],
-  ["SOCKS4", "iplocate/free-proxy-list", "https://raw.githubusercontent.com/iplocate/free-proxy-list/main/protocols/socks4.txt", 4000],
-  ["SOCKS5", "iplocate/free-proxy-list", "https://raw.githubusercontent.com/iplocate/free-proxy-list/main/protocols/socks5.txt", 5000],
-  ["AUTO", "dpangestuw/Free-Proxy", "https://raw.githubusercontent.com/dpangestuw/Free-Proxy/refs/heads/main/All_proxies.txt", 7000],
-  ["HTTP", "dpangestuw/Free-Proxy", "https://raw.githubusercontent.com/dpangestuw/Free-Proxy/refs/heads/main/http_proxies.txt", 4000],
-  ["SOCKS4", "dpangestuw/Free-Proxy", "https://raw.githubusercontent.com/dpangestuw/Free-Proxy/refs/heads/main/socks4_proxies.txt", 4000],
-  ["SOCKS5", "dpangestuw/Free-Proxy", "https://raw.githubusercontent.com/dpangestuw/Free-Proxy/refs/heads/main/socks5_proxies.txt", 5000],
-  ["HTTP", "ProxyScraper/ProxyScraper", "https://raw.githubusercontent.com/ProxyScraper/ProxyScraper/main/http.txt", 4000],
-  ["SOCKS4", "ProxyScraper/ProxyScraper", "https://raw.githubusercontent.com/ProxyScraper/ProxyScraper/main/socks4.txt", 4000],
-  ["SOCKS5", "ProxyScraper/ProxyScraper", "https://raw.githubusercontent.com/ProxyScraper/ProxyScraper/main/socks5.txt", 5000],
-  ["HTTPS", "r00tee/Proxy-List", "https://raw.githubusercontent.com/r00tee/Proxy-List/main/Https.txt", 4000],
-  ["SOCKS4", "r00tee/Proxy-List", "https://raw.githubusercontent.com/r00tee/Proxy-List/main/Socks4.txt", 4000],
-  ["SOCKS5", "r00tee/Proxy-List", "https://raw.githubusercontent.com/r00tee/Proxy-List/main/Socks5.txt", 5000],
-  ["HTTP", "Zaeem20/FREE_PROXIES_LIST", "https://raw.githubusercontent.com/Zaeem20/FREE_PROXIES_LIST/master/http.txt", 4000],
-  ["HTTPS", "Zaeem20/FREE_PROXIES_LIST", "https://raw.githubusercontent.com/Zaeem20/FREE_PROXIES_LIST/master/https.txt", 3000],
-  ["SOCKS4", "Zaeem20/FREE_PROXIES_LIST", "https://raw.githubusercontent.com/Zaeem20/FREE_PROXIES_LIST/master/socks4.txt", 4000],
-  ["SOCKS5", "Zaeem20/FREE_PROXIES_LIST", "https://raw.githubusercontent.com/Zaeem20/FREE_PROXIES_LIST/master/socks5.txt", 5000],
-  ["AUTO", "ShiftyTR/Proxy-List", "https://raw.githubusercontent.com/ShiftyTR/Proxy-List/master/proxy.txt", 3000],
-  ["SOCKS4", "ShiftyTR/Proxy-List", "https://raw.githubusercontent.com/ShiftyTR/Proxy-List/master/socks4.txt", 3000],
-  ["SOCKS5", "ShiftyTR/Proxy-List", "https://raw.githubusercontent.com/ShiftyTR/Proxy-List/master/socks5.txt", 3000],
-  ["HTTP", "clarketm/proxy-list", "https://raw.githubusercontent.com/clarketm/proxy-list/master/proxy-list-raw.txt", 1000],
-  ["HTTP", "openproxylist.xyz", "https://api.openproxylist.xyz/http.txt", 3000],
-  ["HTTPS", "openproxylist.xyz", "https://api.openproxylist.xyz/https.txt", 3000],
-  ["SOCKS4", "openproxylist.xyz", "https://api.openproxylist.xyz/socks4.txt", 3000],
-  ["SOCKS5", "openproxylist.xyz", "https://api.openproxylist.xyz/socks5.txt", 3000]
-].map(([type, name, url, limit]) => ({ type, name, url, limit }));
+  source("HTTP", "TheSpeedX/PROXY-List", "https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/http.txt", 7000, { sourceScore: 32 }),
+  source("SOCKS4", "TheSpeedX/PROXY-List", "https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/socks4.txt", 7000, { sourceScore: 32 }),
+  source("SOCKS5", "TheSpeedX/PROXY-List", "https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/socks5.txt", 7000, { sourceScore: 32 }),
+  source("HTTP", "TheSpeedX/SOCKS-List", "https://raw.githubusercontent.com/TheSpeedX/SOCKS-List/master/http.txt", 7000, { sourceScore: 38 }),
+  source("SOCKS4", "TheSpeedX/SOCKS-List", "https://raw.githubusercontent.com/TheSpeedX/SOCKS-List/master/socks4.txt", 7000, { sourceScore: 38 }),
+  source("SOCKS5", "TheSpeedX/SOCKS-List", "https://raw.githubusercontent.com/TheSpeedX/SOCKS-List/master/socks5.txt", 7000, { sourceScore: 38 }),
+  source("HTTP", "monosans/proxy-list", "https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/http.txt", 7000, { sourceScore: 44 }),
+  source("SOCKS4", "monosans/proxy-list", "https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/socks4.txt", 7000, { sourceScore: 44 }),
+  source("SOCKS5", "monosans/proxy-list", "https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/socks5.txt", 7000, { sourceScore: 44 }),
+  source("AUTO", "proxifly/free-proxy-list", "https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/all/data.txt", 9000, { sourceScore: 48 }),
+  source("HTTP", "proxifly/free-proxy-list", "https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocols/http/data.txt", 7000, { sourceScore: 50 }),
+  source("HTTPS", "proxifly/free-proxy-list", "https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocols/https/data.txt", 5000, { sourceScore: 50 }),
+  source("SOCKS4", "proxifly/free-proxy-list", "https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocols/socks4/data.txt", 7000, { sourceScore: 50 }),
+  source("SOCKS5", "proxifly/free-proxy-list", "https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocols/socks5/data.txt", 7000, { sourceScore: 50 }),
+  source("AUTO", "iplocate/free-proxy-list", "https://raw.githubusercontent.com/iplocate/free-proxy-list/main/all-proxies.txt", 10000, { sourceScore: 50 }),
+  source("HTTP", "iplocate/free-proxy-list", "https://raw.githubusercontent.com/iplocate/free-proxy-list/main/protocols/http.txt", 7000, { sourceScore: 50 }),
+  source("HTTPS", "iplocate/free-proxy-list", "https://raw.githubusercontent.com/iplocate/free-proxy-list/main/protocols/https.txt", 5000, { sourceScore: 50 }),
+  source("SOCKS4", "iplocate/free-proxy-list", "https://raw.githubusercontent.com/iplocate/free-proxy-list/main/protocols/socks4.txt", 7000, { sourceScore: 50 }),
+  source("SOCKS5", "iplocate/free-proxy-list", "https://raw.githubusercontent.com/iplocate/free-proxy-list/main/protocols/socks5.txt", 7000, { sourceScore: 50 }),
+  source("AUTO", "jetkai/proxy-list", "https://raw.githubusercontent.com/jetkai/proxy-list/main/online-proxies/txt/proxies.txt", 12000, { sourceScore: 55, rangeBytes: 350000 }),
+  source("HTTP", "jetkai/proxy-list", "https://raw.githubusercontent.com/jetkai/proxy-list/main/online-proxies/txt/proxies-http.txt", 7000, { sourceScore: 55, rangeBytes: 220000 }),
+  source("SOCKS4", "jetkai/proxy-list", "https://raw.githubusercontent.com/jetkai/proxy-list/main/online-proxies/txt/proxies-socks4.txt", 7000, { sourceScore: 55, rangeBytes: 220000 }),
+  source("SOCKS5", "jetkai/proxy-list", "https://raw.githubusercontent.com/jetkai/proxy-list/main/online-proxies/txt/proxies-socks5.txt", 7000, { sourceScore: 55, rangeBytes: 220000 }),
+  source("AUTO", "ProxyScrape v4", "https://api.proxyscrape.com/v4/free-proxy-list/get?request=display_proxies&proxy_format=protocolipport&format=text", 12000, { sourceScore: 52, rangeBytes: 260000 }),
+  source("HTTP", "ProxyScrape v4", "https://api.proxyscrape.com/v4/free-proxy-list/get?request=display_proxies&protocol=http&proxy_format=protocolipport&format=text", 7000, { sourceScore: 52 }),
+  source("HTTPS", "ProxyScrape v4", "https://api.proxyscrape.com/v4/free-proxy-list/get?request=display_proxies&protocol=https&proxy_format=protocolipport&format=text", 6000, { sourceScore: 52 }),
+  source("SOCKS4", "ProxyScrape v4", "https://api.proxyscrape.com/v4/free-proxy-list/get?request=display_proxies&protocol=socks4&proxy_format=protocolipport&format=text", 7000, { sourceScore: 52 }),
+  source("SOCKS5", "ProxyScrape v4", "https://api.proxyscrape.com/v4/free-proxy-list/get?request=display_proxies&protocol=socks5&proxy_format=protocolipport&format=text", 7000, { sourceScore: 52 }),
+  source("AUTO", "Databay free proxy API", "https://databay.com/api/v1/proxy-list?format=txt&limit=10000", 10000, { sourceScore: 51 }),
+  source("HTTP", "Databay free proxy API", "https://databay.com/api/v1/proxy-list?format=txt&protocol=http&limit=10000", 10000, { sourceScore: 51 }),
+  source("HTTPS", "Databay free proxy API", "https://databay.com/api/v1/proxy-list?format=txt&protocol=https&limit=10000", 10000, { sourceScore: 51 }),
+  source("SOCKS4", "Databay free proxy API", "https://databay.com/api/v1/proxy-list?format=txt&protocol=socks4&limit=10000", 10000, { sourceScore: 51 }),
+  source("SOCKS5", "Databay free proxy API", "https://databay.com/api/v1/proxy-list?format=txt&protocol=socks5&limit=10000", 10000, { sourceScore: 51 }),
+  source("AUTO", "dpangestuw/Free-Proxy", "https://raw.githubusercontent.com/dpangestuw/Free-Proxy/refs/heads/main/All_proxies.txt", 9000, { sourceScore: 48 }),
+  source("HTTP", "dpangestuw/Free-Proxy", "https://raw.githubusercontent.com/dpangestuw/Free-Proxy/refs/heads/main/http_proxies.txt", 7000, { sourceScore: 48 }),
+  source("SOCKS4", "dpangestuw/Free-Proxy", "https://raw.githubusercontent.com/dpangestuw/Free-Proxy/refs/heads/main/socks4_proxies.txt", 7000, { sourceScore: 48 }),
+  source("SOCKS5", "dpangestuw/Free-Proxy", "https://raw.githubusercontent.com/dpangestuw/Free-Proxy/refs/heads/main/socks5_proxies.txt", 7000, { sourceScore: 48 }),
+  source("HTTP", "vakhov/fresh-proxy-list", "https://raw.githubusercontent.com/vakhov/fresh-proxy-list/master/http.txt", 7000, { sourceScore: 46 }),
+  source("SOCKS4", "vakhov/fresh-proxy-list", "https://raw.githubusercontent.com/vakhov/fresh-proxy-list/master/socks4.txt", 7000, { sourceScore: 46 }),
+  source("SOCKS5", "vakhov/fresh-proxy-list", "https://raw.githubusercontent.com/vakhov/fresh-proxy-list/master/socks5.txt", 7000, { sourceScore: 46 }),
+  source("HTTP", "ErcinDedeoglu/proxies", "https://raw.githubusercontent.com/ErcinDedeoglu/proxies/main/proxies/http.txt", 7000, { sourceScore: 35 }),
+  source("SOCKS4", "ErcinDedeoglu/proxies", "https://raw.githubusercontent.com/ErcinDedeoglu/proxies/main/proxies/socks4.txt", 7000, { sourceScore: 35 }),
+  source("SOCKS5", "ErcinDedeoglu/proxies", "https://raw.githubusercontent.com/ErcinDedeoglu/proxies/main/proxies/socks5.txt", 7000, { sourceScore: 35 }),
+  source("HTTP", "ALIILAPRO/Proxy", "https://raw.githubusercontent.com/ALIILAPRO/Proxy/main/http.txt", 7000, { sourceScore: 35 }),
+  source("SOCKS4", "ALIILAPRO/Proxy", "https://raw.githubusercontent.com/ALIILAPRO/Proxy/main/socks4.txt", 7000, { sourceScore: 35 }),
+  source("SOCKS5", "ALIILAPRO/Proxy", "https://raw.githubusercontent.com/ALIILAPRO/Proxy/main/socks5.txt", 7000, { sourceScore: 35 }),
+  source("HTTP", "Zaeem20/FREE_PROXIES_LIST", "https://raw.githubusercontent.com/Zaeem20/FREE_PROXIES_LIST/master/http.txt", 7000, { sourceScore: 30 }),
+  source("HTTPS", "Zaeem20/FREE_PROXIES_LIST", "https://raw.githubusercontent.com/Zaeem20/FREE_PROXIES_LIST/master/https.txt", 5000, { sourceScore: 30 }),
+  source("SOCKS4", "Zaeem20/FREE_PROXIES_LIST", "https://raw.githubusercontent.com/Zaeem20/FREE_PROXIES_LIST/master/socks4.txt", 7000, { sourceScore: 30 }),
+  source("SOCKS5", "Zaeem20/FREE_PROXIES_LIST", "https://raw.githubusercontent.com/Zaeem20/FREE_PROXIES_LIST/master/socks5.txt", 7000, { sourceScore: 30 }),
+  source("HTTP", "ProxyScraper/ProxyScraper", "https://raw.githubusercontent.com/ProxyScraper/ProxyScraper/main/http.txt", 7000, { sourceScore: 37 }),
+  source("SOCKS4", "ProxyScraper/ProxyScraper", "https://raw.githubusercontent.com/ProxyScraper/ProxyScraper/main/socks4.txt", 7000, { sourceScore: 37 }),
+  source("SOCKS5", "ProxyScraper/ProxyScraper", "https://raw.githubusercontent.com/ProxyScraper/ProxyScraper/main/socks5.txt", 7000, { sourceScore: 37 }),
+  source("HTTPS", "r00tee/Proxy-List", "https://raw.githubusercontent.com/r00tee/Proxy-List/main/Https.txt", 7000, { sourceScore: 39 }),
+  source("SOCKS4", "r00tee/Proxy-List", "https://raw.githubusercontent.com/r00tee/Proxy-List/main/Socks4.txt", 7000, { sourceScore: 39 }),
+  source("SOCKS5", "r00tee/Proxy-List", "https://raw.githubusercontent.com/r00tee/Proxy-List/main/Socks5.txt", 7000, { sourceScore: 39 }),
+  source("HTTP", "fyvri/fresh-proxy-list", "https://raw.githubusercontent.com/fyvri/fresh-proxy-list/archive/storage/classic/http.txt", 1200, { sourceScore: 42, rangeBytes: 90000 }),
+  source("HTTPS", "fyvri/fresh-proxy-list", "https://raw.githubusercontent.com/fyvri/fresh-proxy-list/archive/storage/classic/https.txt", 1200, { sourceScore: 42, rangeBytes: 90000 }),
+  source("SOCKS4", "fyvri/fresh-proxy-list", "https://raw.githubusercontent.com/fyvri/fresh-proxy-list/archive/storage/classic/socks4.txt", 1200, { sourceScore: 42, rangeBytes: 90000 }),
+  source("SOCKS5", "fyvri/fresh-proxy-list", "https://raw.githubusercontent.com/fyvri/fresh-proxy-list/archive/storage/classic/socks5.txt", 1200, { sourceScore: 42, rangeBytes: 90000 }),
+  source("HTTP", "gfpcom/free-proxy-list", "https://raw.githubusercontent.com/wiki/gfpcom/free-proxy-list/lists/http.txt", 3500, { sourceScore: 33, rangeBytes: 180000 }),
+  source("HTTPS", "gfpcom/free-proxy-list", "https://raw.githubusercontent.com/wiki/gfpcom/free-proxy-list/lists/https.txt", 3500, { sourceScore: 33, rangeBytes: 180000 }),
+  source("SOCKS4", "gfpcom/free-proxy-list", "https://raw.githubusercontent.com/wiki/gfpcom/free-proxy-list/lists/socks4.txt", 3500, { sourceScore: 33, rangeBytes: 180000 }),
+  source("SOCKS5", "gfpcom/free-proxy-list", "https://raw.githubusercontent.com/wiki/gfpcom/free-proxy-list/lists/socks5.txt", 3500, { sourceScore: 33, rangeBytes: 180000 }),
+  source("HTTPS", "roosterkid/openproxylist", "https://raw.githubusercontent.com/roosterkid/openproxylist/main/HTTPS_RAW.txt", 7000, { sourceScore: 31 }),
+  source("SOCKS4", "roosterkid/openproxylist", "https://raw.githubusercontent.com/roosterkid/openproxylist/main/SOCKS4_RAW.txt", 7000, { sourceScore: 31 }),
+  source("SOCKS5", "roosterkid/openproxylist", "https://raw.githubusercontent.com/roosterkid/openproxylist/main/SOCKS5_RAW.txt", 7000, { sourceScore: 31 }),
+  source("AUTO", "ShiftyTR/Proxy-List", "https://raw.githubusercontent.com/ShiftyTR/Proxy-List/master/proxy.txt", 5000, { sourceScore: 34 }),
+  source("SOCKS4", "ShiftyTR/Proxy-List", "https://raw.githubusercontent.com/ShiftyTR/Proxy-List/master/socks4.txt", 5000, { sourceScore: 36 }),
+  source("SOCKS5", "ShiftyTR/Proxy-List", "https://raw.githubusercontent.com/ShiftyTR/Proxy-List/master/socks5.txt", 5000, { sourceScore: 36 }),
+  source("HTTP", "rdavydov/proxy-list", "https://raw.githubusercontent.com/rdavydov/proxy-list/main/proxies/http.txt", 7000, { sourceScore: 38 }),
+  source("SOCKS4", "rdavydov/proxy-list", "https://raw.githubusercontent.com/rdavydov/proxy-list/main/proxies/socks4.txt", 7000, { sourceScore: 38 }),
+  source("SOCKS5", "rdavydov/proxy-list", "https://raw.githubusercontent.com/rdavydov/proxy-list/main/proxies/socks5.txt", 7000, { sourceScore: 38 }),
+  source("AUTO", "andigwandi/free-proxy", "https://raw.githubusercontent.com/andigwandi/free-proxy/main/proxy_list.txt", 7000, { sourceScore: 34 }),
+  source("AUTO", "almroot/proxylist", "https://raw.githubusercontent.com/almroot/proxylist/master/list.txt", 7000, { sourceScore: 30 }),
+  source("HTTP", "sunny9577/proxy-scraper", "https://raw.githubusercontent.com/sunny9577/proxy-scraper/master/proxies.txt", 7000, { sourceScore: 28 }),
+  source("HTTP", "MuRongPIG/Proxy-Master", "https://raw.githubusercontent.com/MuRongPIG/Proxy-Master/main/http.txt", 7000, { sourceScore: 22 }),
+  source("SOCKS4", "MuRongPIG/Proxy-Master", "https://raw.githubusercontent.com/MuRongPIG/Proxy-Master/main/socks4.txt", 7000, { sourceScore: 22 }),
+  source("SOCKS5", "MuRongPIG/Proxy-Master", "https://raw.githubusercontent.com/MuRongPIG/Proxy-Master/main/socks5.txt", 7000, { sourceScore: 22 }),
+  source("HTTP", "proxy4parsing/proxy-list", "https://raw.githubusercontent.com/proxy4parsing/proxy-list/main/http.txt", 7000, { sourceScore: 34 }),
+  source("HTTP", "clarketm/proxy-list", "https://raw.githubusercontent.com/clarketm/proxy-list/master/proxy-list-raw.txt", 2000, { sourceScore: 24 }),
+  source("SOCKS5", "hookzof/socks5_list", "https://raw.githubusercontent.com/hookzof/socks5_list/master/proxy.txt", 7000, { sourceScore: 34 }),
+  source("HTTP", "openproxylist.xyz", "https://api.openproxylist.xyz/http.txt", 2500, { sourceScore: 26 }),
+  source("HTTPS", "openproxylist.xyz", "https://api.openproxylist.xyz/https.txt", 2500, { sourceScore: 26 }),
+  source("SOCKS4", "openproxylist.xyz", "https://api.openproxylist.xyz/socks4.txt", 2500, { sourceScore: 26 }),
+  source("SOCKS5", "openproxylist.xyz", "https://api.openproxylist.xyz/socks5.txt", 2500, { sourceScore: 26 }),
+  source("HTTP", "ProxyScrape v2", "https://api.proxyscrape.com/v2/?request=displayproxies&protocol=http&timeout=10000&country=all&ssl=all&anonymity=all", 7000, { sourceScore: 34 }),
+  source("SOCKS4", "ProxyScrape v2", "https://api.proxyscrape.com/v2/?request=displayproxies&protocol=socks4&timeout=10000&country=all", 7000, { sourceScore: 34 }),
+  source("SOCKS5", "ProxyScrape v2", "https://api.proxyscrape.com/v2/?request=displayproxies&protocol=socks5&timeout=10000&country=all", 7000, { sourceScore: 34 })
+];
 
 if (!ADMIN_TOKEN) {
   throw new Error("Missing ADMIN_TOKEN / ELITEPROXYHUB_ADMIN_TOKEN secret.");
@@ -91,6 +142,7 @@ const payload = {
   proxies,
   errors: []
 };
+trimPayloadToBytes(payload, MAX_PAYLOAD_BYTES);
 
 const imported = await postStore(payload);
 console.log(JSON.stringify({
@@ -101,6 +153,10 @@ console.log(JSON.stringify({
   passed: payload.validation.passed,
   ms: Date.now() - startedAt
 }, null, 2));
+
+function source(type, name, url, limit = SOURCE_LINE_LIMIT, options = {}) {
+  return { type, name, url, limit, ...options };
+}
 
 function numberEnv(name, fallback) {
   const value = Number(process.env[name]);
@@ -125,30 +181,27 @@ async function loadCurrentStore() {
 async function fetchSourceCandidates() {
   const lists = await runLimited(SOURCES, SOURCE_CONCURRENCY, async (source) => {
     try {
-      const response = await fetch(source.url, {
-        headers: { "User-Agent": "EliteProxyHubActions/1.0" },
-        signal: AbortSignal.timeout(30000)
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const text = await response.text();
+      const text = await fetchTextSource(source);
       const out = [];
-      let count = 0;
+      const limit = Math.min(numeric(source.limit, SOURCE_LINE_LIMIT), SOURCE_LINE_LIMIT);
       for (const line of text.split(/\r?\n/)) {
-        if (count >= Math.min(source.limit, SOURCE_LINE_LIMIT)) break;
-        const parsed = normalizeHostPort(line);
-        if (!parsed) continue;
-        const type = source.type === "AUTO" ? typeFromLine(line, "HTTP") : source.type;
-        out.push(candidate({
-          type,
-          ip: parsed.ip,
-          port: parsed.port,
-          source: "public",
-          sourceName: source.name,
-          status: "Pending",
-          score: sourceScore(source.name),
-          responseTime: 9999
-        }));
-        count += 1;
+        if (out.length >= limit) break;
+        for (const token of proxyTokens(line)) {
+          if (out.length >= limit) break;
+          const parsed = normalizeHostPort(token);
+          if (!parsed) continue;
+          const type = source.type === "AUTO" ? typeFromLine(token, "HTTP") : source.type;
+          out.push(candidate({
+            type,
+            ip: parsed.ip,
+            port: parsed.port,
+            source: "public",
+            sourceName: source.name,
+            status: "Pending",
+            score: numeric(source.sourceScore, sourceScore(source.name)),
+            responseTime: 9999
+          }));
+        }
       }
       console.log(`${source.name} ${source.type}: ${out.length}`);
       return out;
@@ -158,6 +211,37 @@ async function fetchSourceCandidates() {
     }
   });
   return lists.flat();
+}
+
+async function fetchTextSource(source) {
+  const headers = {
+    "User-Agent": "EliteProxyHubActions/1.0",
+    "Accept": "text/plain, text/csv, application/json;q=0.8, */*;q=0.5"
+  };
+  if (numeric(source.rangeBytes, 0) > 0) headers.Range = `bytes=0-${Math.floor(source.rangeBytes) - 1}`;
+
+  let response = await fetch(source.url, {
+    headers,
+    signal: AbortSignal.timeout(30000)
+  });
+
+  if (response.status === 416 && headers.Range) {
+    delete headers.Range;
+    response = await fetch(source.url, {
+      headers,
+      signal: AbortSignal.timeout(30000)
+    });
+  }
+
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.text();
+}
+
+function proxyTokens(line) {
+  const value = String(line || "").trim();
+  if (!value || value.startsWith("#")) return [];
+  if (normalizeHostPort(value)) return [value];
+  return [...value.matchAll(/(?:https?:\/\/|socks4a?:\/\/|socks5h?:\/\/)?\d{1,3}(?:\.\d{1,3}){3}:\d{2,5}/ig)].map((match) => match[0]);
 }
 
 function mergeCandidates(previous, fresh) {
@@ -269,15 +353,35 @@ function publicRow(item) {
 }
 
 async function postStore(payload) {
+  const body = JSON.stringify(payload);
   const response = await fetch(`${WORKER_URL}/api/import-store`, {
     method: "POST",
     headers: { ...adminHeaders(), "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+    body,
     signal: AbortSignal.timeout(60000)
   });
   const text = await response.text();
   if (!response.ok) throw new Error(`Import failed HTTP ${response.status}: ${text}`);
   return JSON.parse(text);
+}
+
+function trimPayloadToBytes(payload, maxBytes) {
+  let body = JSON.stringify(payload);
+  if (Buffer.byteLength(body) <= maxBytes) return;
+
+  const original = payload.proxies.length;
+  let low = 0;
+  let high = payload.proxies.length;
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2);
+    const candidatePayload = { ...payload, proxies: payload.proxies.slice(0, mid) };
+    body = JSON.stringify(candidatePayload);
+    if (Buffer.byteLength(body) <= maxBytes) low = mid;
+    else high = mid - 1;
+  }
+
+  payload.proxies = payload.proxies.slice(0, low);
+  console.warn(`Trimmed payload proxies from ${original} to ${payload.proxies.length} to stay under ${maxBytes} bytes.`);
 }
 
 function adminHeaders() {
@@ -390,18 +494,22 @@ async function testHttps(proxy, endpoint) {
     const tunnelCode = httpStatus(tunnel);
     if (tunnelCode < 200 || tunnelCode >= 300) return { name: `${endpoint.name}_connect`, ok: false, code: tunnelCode, ms: Date.now() - started };
     const secure = tls.connect({ socket, servername: endpoint.host, rejectUnauthorized: false });
-    await once(secure, "secureConnect");
-    secure.write([
-      `GET ${endpoint.path} HTTP/1.1`,
-      `Host: ${endpoint.host}`,
-      "User-Agent: EliteProxyHubValidator/1.0",
-      "Connection: close",
-      "",
-      ""
-    ].join("\r\n"));
-    const header = await readHeader(secure);
-    const code = httpStatus(header);
-    return { name: `${endpoint.name}_https`, ok: endpointOk(code, endpoint), code, ms: Date.now() - started };
+    try {
+      await withTimeout(() => once(secure, "secureConnect"), TIMEOUT_MS);
+      secure.write([
+        `GET ${endpoint.path} HTTP/1.1`,
+        `Host: ${endpoint.host}`,
+        "User-Agent: EliteProxyHubValidator/1.0",
+        "Connection: close",
+        "",
+        ""
+      ].join("\r\n"));
+      const header = await readHeader(secure);
+      const code = httpStatus(header);
+      return { name: `${endpoint.name}_https`, ok: endpointOk(code, endpoint), code, ms: Date.now() - started };
+    } finally {
+      secure.destroy();
+    }
   } finally {
     socket.destroy();
   }
@@ -575,7 +683,7 @@ function normalizeHostPort(line) {
     (octets[0] === 172 && octets[1] >= 16 && octets[1] <= 31) ||
     (octets[0] === 192 && octets[1] === 168)
   ) return null;
-  return { ip: match[1], port };
+  return { ip: octets.join("."), port };
 }
 
 function normalizeType(type) {
@@ -624,8 +732,9 @@ function scoreFor(item) {
 }
 
 function sourceScore(name) {
-  if (/proxifly|iplocate|monosans|SpeedX/i.test(name)) return 40;
-  if (/ProxyScraper|dpangestuw|r00tee/i.test(name)) return 34;
+  if (/databay|proxyscrape|jetkai|proxifly|iplocate/i.test(name)) return 50;
+  if (/monosans|SpeedX|vakhov|dpangestuw/i.test(name)) return 42;
+  if (/ProxyScraper|r00tee|rdavydov|fyvri/i.test(name)) return 36;
   return 28;
 }
 

@@ -12,7 +12,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     permissions:
       contents: read
     steps:
@@ -28,7 +28,10 @@ jobs:
         env:
           WORKER_URL: "https://eliteproxyhub.skybotsdeveloper.workers.dev"
           ADMIN_TOKEN: ${{ secrets.ELITEPROXYHUB_ADMIN_TOKEN }}
-          MAX_TESTS: "1200"
-          VALIDATE_CONCURRENCY: "45"
-          MAX_STORE_PROXIES: "45000"
+          MAX_TESTS: "2500"
+          VALIDATE_CONCURRENCY: "75"
+          MAX_STORE_PROXIES: "75000"
+          SOURCE_CONCURRENCY: "12"
+          SOURCE_LINE_LIMIT: "12000"
+          MAX_PAYLOAD_BYTES: "23000000"
         run: node scripts/update-proxies.mjs

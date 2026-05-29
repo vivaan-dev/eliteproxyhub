@@ -6,8 +6,8 @@ Cloudflare Worker app for a protected proxy directory. The website and API run o
 
 - Serves proxy data from Cloudflare KV through a protected Worker UI/API.
 - Supports GitHub Actions as the proxy fetcher and validator.
-- Pulls HTTP, SOCKS4, and SOCKS5 batches from the ProxyHub backend.
-- Adds public proxy feeds as extra inventory and keeps verified imports even when a source drops them.
+- Pulls HTTP, HTTPS, SOCKS4, and SOCKS5 candidates from a broad public-source catalog.
+- Adds API and GitHub mirror feeds as extra inventory and keeps verified imports even when a source drops them.
 - Automatically rechecks verified proxies, promotes newly working candidates, and demotes failed or stale proxies.
 - Deduplicates, validates, and scores proxies into `best`, `normal`, `average`, `pending`, and `worst`.
 - Serves a protected paginated UI and API.
@@ -57,5 +57,7 @@ The updater fetches proxy sources, validates a controlled batch, builds a ready-
 ```text
 /api/import-store
 ```
+
+The Worker trims oversized imports to stay inside Cloudflare KV object limits, so the live pool grows as large as the free KV storage format safely allows without breaking future automated runs.
 
 `ENABLE_WORKER_REFRESH` is set to `false` by default so Cloudflare does not spend CPU doing heavy proxy testing. The Worker remains the frontend/API/cache layer.

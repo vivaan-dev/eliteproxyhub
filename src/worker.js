@@ -15,8 +15,9 @@ const BEST_PASS_THRESHOLD = 2;
 const NORMAL_PASS_THRESHOLD = 1;
 const BEST_LATENCY_MS = 250;
 const NORMAL_LATENCY_MS = 900;
-const MAX_CANDIDATE_POOL = 46000;
-const CARRIED_CANDIDATE_LIMIT = 5000;
+const MAX_CANDIDATE_POOL = 76000;
+const STORE_BYTE_LIMIT = 23000000;
+const CARRIED_CANDIDATE_LIMIT = 12000;
 const PUBLIC_SOURCE_CONCURRENCY = 4;
 const PUBLIC_SOURCE_BATCH_SIZE = 9;
 const SOURCE_LINE_LIMIT = 800;
@@ -244,7 +245,7 @@ function normalizeHostPort(line) {
     (octets[0] === 172 && octets[1] >= 16 && octets[1] <= 31) ||
     (octets[0] === 192 && octets[1] === 168)
   ) return null;
-  return { ip: match[1], port };
+  return { ip: octets.join("."), port };
 }
 
 function typeFromLine(line, fallback = "HTTP") {
@@ -390,6 +391,34 @@ function emptyStore() {
     proxies: [],
     errors: []
   };
+}
+
+function jsonByteLength(value) {
+  return new TextEncoder().encode(value).byteLength;
+}
+
+function serializeStoreWithinLimit(store, maxBytes = STORE_BYTE_LIMIT) {
+  let body = JSON.stringify(store);
+  let bytes = jsonByteLength(body);
+  if (bytes <= maxBytes) return body;
+
+  const original = store.proxies.length;
+  const baseErrors = store.errors || [];
+  let nextSize = Math.max(1, Math.floor(original * (maxBytes / bytes) * 0.96));
+  while (store.proxies.length > nextSize) {
+    store.proxies = store.proxies.slice(0, nextSize);
+    store.candidatePool = store.proxies.length;
+    store.counts = summarize(store.proxies);
+    store.errors = [
+      `Store trimmed from ${original} to ${store.proxies.length} proxies to stay within KV size limits.`,
+      ...baseErrors
+    ].slice(0, 20);
+    body = JSON.stringify(store);
+    bytes = jsonByteLength(body);
+    if (bytes <= maxBytes) return body;
+    nextSize = Math.max(1, Math.floor(store.proxies.length * 0.9));
+  }
+  return body;
 }
 
 async function fetchProxyHub(env, errors) {
@@ -1066,7 +1095,7 @@ async function refreshProxyStore(env, reason = "manual") {
   const validation = await validateCandidateBatch(candidates, verificationMap, errors);
   await saveVerification(env, verificationMap);
   const store = buildStoreFromCandidates(env, candidates, verificationMap, reason, startedAt, errors, validation);
-  await env.ELITE_PROXY_KV.put(STORE_KEY, JSON.stringify(store), { expirationTtl: 60 * 60 * 24 * 7 });
+  await env.ELITE_PROXY_KV.put(STORE_KEY, serializeStoreWithinLimit(store), { expirationTtl: 60 * 60 * 24 * 7 });
   return store;
 }
 
@@ -1437,7 +1466,7 @@ async function handleImportStore(request, env) {
     proxies,
     errors: Array.isArray(payload.errors) ? payload.errors.slice(0, 20) : []
   };
-  await env.ELITE_PROXY_KV.put(STORE_KEY, JSON.stringify(store), { expirationTtl: 60 * 60 * 24 * 7 });
+  await env.ELITE_PROXY_KV.put(STORE_KEY, serializeStoreWithinLimit(store), { expirationTtl: 60 * 60 * 24 * 7 });
   return jsonResponse({
     ok: true,
     updatedAt: store.updatedAt,
@@ -1457,7 +1486,7 @@ async function handleExport(request, env, ctx) {
   const url = new URL(request.url);
   const { list } = filterProxies(store, url);
   const format = (url.searchParams.get("format") || "txt").toLowerCase();
-  const rows = list.slice(0, 50000);
+  const rows = list.slice(0, MAX_CANDIDATE_POOL);
   if (format === "json") {
     return jsonResponse(rows.map(publicProxy), {
       headers: { "Content-Disposition": "attachment; filename=eliteproxyhub.json" }
